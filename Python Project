@@ -1,0 +1,328 @@
+import tkinter as tk # Import the main Tkinter module for creating GUI elements
+from tkinter import messagebox, filedialog # Import specific Tkinter utilities for dialogs and messages
+from datetime import datetime, timedelta # Import datetime tools for handling dates and time differences
+import csv # Import the CSV module to read and write CSV files
+
+class ProductExpirationTracker:
+
+    def __init__(self, root):
+        # Store the main application window (Tk root) in the class
+        self.root = root
+        # Set the title of the main window
+        self.root.title("Product Expiration Tracker")
+
+        # Store all product entries
+        self.products = []
+
+        # Tracks the current row for inserting new products in the table
+        self.next_row = 1
+
+        # Build the entire UI layout
+        self._build_ui()
+
+    # Creates the full application layout
+    def _build_ui(self):
+        main_frame = tk.Frame(
+            self.root,
+            padx=10, pady=10,
+            relief=tk.RIDGE,
+            borderwidth=2,
+            bg="#052528"
+        )
+        main_frame.pack(padx=10, pady=10, fill="both", expand=True)
+
+        self._build_title(main_frame)
+        self._build_input_section(main_frame)
+        self._build_search_section(main_frame)
+        self._build_table(main_frame)
+        self._build_action_buttons(main_frame)
+    
+    # Creates the window title label
+    def _build_title(self, parent):
+        tk.Label(
+            parent,
+            text="📦 Product Expiration Tracker",
+            fg="#CA9F04",
+            bg="#052528",
+            font=('Garamond', 25, 'bold')
+        ).pack(pady=(0, 10))
+    
+    # Input fields for adding a new product
+    def _build_input_section(self, parent):
+        input_frame = tk.LabelFrame(
+            parent,
+            text="Add New Product",
+            fg="#FF9900",
+            font=('Arial', 10, 'bold'),
+            padx=5, pady=5,
+            bg="#1A4146"
+        )
+        input_frame.pack(fill="x", pady=(10, 5))
+
+        # Product name entry
+        tk.Label(input_frame, text="Product Name:").grid(row=0, column=0, padx=5, pady=5)
+        self.name_entry = tk.Entry(input_frame)
+        self.name_entry.grid(row=0, column=1, padx=5, pady=5, sticky="ew")
+
+        # Expiration date entry
+        tk.Label(input_frame, text="Expiration Date (YYYY-MM-DD):").grid(row=1, column=0, padx=5, pady=5)
+        self.date_entry = tk.Entry(input_frame)
+        self.date_entry.grid(row=1, column=1, padx=5, pady=5, sticky="ew")
+
+        # Add product button
+        tk.Button(
+            input_frame,
+            text="➕ Add Product",
+            command=self.add_product,
+            relief=tk.RAISED,
+            bd=7,
+            bg="#FFD000",
+            activebackground="#00FFB7"
+        ).grid(row=2, column=0, columnspan=2, pady=10)
+
+        input_frame.columnconfigure(1, weight=1)
+    
+    # Creates search bar
+    def _build_search_section(self, parent):
+        search_frame = tk.Frame(parent)
+        search_frame.pack(fill="x", pady=5)
+
+        tk.Label(search_frame, text="Search Product:").pack(side=tk.LEFT, padx=(5, 0))
+
+        self.search_entry = tk.Entry(search_frame)
+        self.search_entry.pack(side=tk.LEFT, padx=5, fill="x", expand=True)
+
+        # Search button
+        tk.Button(
+            search_frame,
+            text="🔍 Search",
+            command=self.search_product,
+            bg="#18850A",
+            activebackground="#00FFB7"
+        ).pack(side=tk.LEFT, padx=5)
+
+        # Show all products button
+        tk.Button(
+            search_frame,
+            text="⬇️Show All",
+            command=self.show_all_products,
+            bg="#C18610",
+            activebackground="#00FFB7"
+        ).pack(side=tk.LEFT, padx=5)
+    
+    # Creates the scrollable product table
+    def _build_table(self, parent):
+        table_container = tk.Frame(parent, bg="#1A4146")
+        table_container.pack(fill="both", expand=True, pady=10)
+
+        # Scrollable canvas to hold the table
+        self.canvas = tk.Canvas(table_container, bg="#1A4146", highlightthickness=0)
+        scrollbar = tk.Scrollbar(table_container, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=scrollbar.set)
+
+        scrollbar.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+
+        # Frame inside canvas for table rows
+        self.table_frame = tk.Frame(self.canvas, bg="#1A4146")
+        self.canvas.create_window((0, 0), window=self.table_frame, anchor="nw")
+
+        # Automatically expand scroll area when new items appear
+        self.table_frame.bind("<Configure>",
+                              lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+
+        # Add table headers
+        self._build_table_headers()
+
+    # Creates column headers for the product table
+    def _build_table_headers(self):
+        headers = ["Product Name", "Expiration Date", "Action"]
+        widths = [300, 250, 20]
+
+        for col, (text, width) in enumerate(zip(headers, widths)):
+            tk.Label(
+                self.table_frame,
+                text=text,
+                font=('Arial', 10, 'bold'),
+                bg='lightgray'
+            ).grid(row=0, column=col, padx=width, sticky="w")
+
+    # Import, Export and Delate all buttons
+    def _build_action_buttons(self, parent):
+        button_frame = tk.Frame(parent, bg="#052528")
+        button_frame.pack(pady=(10, 0))
+
+        tk.Button(button_frame, text="📁 Import CSV",
+                  command=self.import_products,
+                  bg="#102383", fg="white", activebackground="#00FFB7",
+                  relief=tk.RAISED, bd=5, width=12).pack(side=tk.LEFT, padx=10)
+
+        tk.Button(button_frame, text="📁 Export CSV",
+                  command=self.export_products,
+                  bg="#1C5C2B", fg="white", activebackground="#00FFB7",
+                  relief=tk.RAISED, bd=5, width=12).pack(side=tk.LEFT, padx=10)
+
+        tk.Button(button_frame, text="❎ Delete All",
+                  command=self.delete_all,
+                  bg="#995217", fg="white", activebackground="#00FFB7",
+                  relief=tk.RAISED, bd=5, width=12).pack(side=tk.LEFT, padx=10)
+
+    # Product logic
+    def add_product(self):
+        name = self.name_entry.get().strip()
+        date_str = self.date_entry.get().strip()
+
+        # Validate input fields
+        if not name or not date_str:
+            messagebox.showwarning("Missing Information❗️", "Please fill in both fields.")
+            return
+
+        # Validate date format
+        try:
+            expiration_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+        except ValueError:
+            messagebox.showerror("Invalid Date Format❗️", "Use YYYY-MM-DD format.")
+            return
+
+        # Get color based on expiration status
+        bg_color = self._get_background_color(expiration_date)
+
+        # Create table labels
+        name_label = tk.Label(self.table_frame, text=name, bg=bg_color)
+        date_label = tk.Label(self.table_frame, text=expiration_date.isoformat(), bg=bg_color)
+
+        # Product record
+        product_dict = {
+            "name": name.lower(),
+            "date": expiration_date.isoformat(),
+            "widgets": []  # holds all widgets for easy deletion
+        }
+
+        # Delete button for each row
+        delete_btn = tk.Button(
+            self.table_frame,
+            text="Delete ❎",
+            bg="#FF4D4D",
+            fg="white",
+            command=lambda: self.delete_product(product_dict)
+        )
+
+        # Position widgets on the table
+        name_label.grid(row=self.next_row, column=0, padx=5, pady=2, sticky="ew")
+        date_label.grid(row=self.next_row, column=1, padx=5, pady=2, sticky="ew")
+        delete_btn.grid(row=self.next_row, column=2, padx=5, pady=2, sticky="ew")
+
+        # Store reference for removal
+        product_dict["widgets"] = [name_label, date_label, delete_btn]
+
+        # Save to master list
+        self.products.append(product_dict)
+        self.next_row += 1
+
+        self._clear_inputs()
+    
+    # Deletes a specific product row from table and list
+    def delete_product(self, product):
+        if messagebox.askyesno("Delete Product", "Are you sure?"):
+            
+            # Remove visual widgets
+            for widget in product["widgets"]:
+                widget.grid_forget()
+                widget.destroy()
+
+            # Remove from stored list
+            self.products.remove(product)
+
+    # SEARCH / FILTER
+    def search_product(self):
+        query = self.search_entry.get().strip().lower()
+        if not query:
+            return
+
+        for product in self.products:
+            match = query in product["name"]
+
+            # Show or hide widgets based on match
+            for widget in product["widgets"]:
+                widget.grid() if match else widget.grid_remove()
+    
+    # Restores visibility for all products
+    def show_all_products(self):
+        for product in self.products:
+            for widget in product["widgets"]:
+                widget.grid()
+
+    # CSV IMPORT / EXPORT
+    def import_products(self):
+        file_path = filedialog.askopenfilename(
+            title="Import Products",
+            filetypes=[("CSV Files", "*.csv")]
+        )
+        if not file_path:
+            return
+
+        try:
+            with open(file_path, newline='') as file:
+                reader = csv.reader(file)
+                for name, date_str in reader:
+                    
+                    # Temporarily insert into entry fields and call add_product()
+                    self.name_entry.insert(0, name)
+                    self.date_entry.insert(0, date_str)
+                    self.add_product()
+
+            messagebox.showinfo("Success✅", "Products imported successfully!")
+        except Exception:
+            messagebox.showerror("Error❗️", "Could not import file.")
+    
+    # Saves products into a CSV file
+    def export_products(self):
+        file_path = filedialog.asksaveasfilename(
+            defaultextension=".csv",
+            filetypes=[("CSV Files", "*.csv")]
+        )
+        if not file_path:
+            return
+
+        try:
+            with open(file_path, "w", newline='') as file:
+                writer = csv.writer(file)
+                for product in self.products:
+                    writer.writerow([product["name"], product["date"]])
+
+            messagebox.showinfo("Success✅", "Products exported successfully!")
+        except Exception:
+            messagebox.showerror("Error❗️", "Failed to export file.")
+
+    # Deletes ALL products in the table
+    def delete_all(self):
+        if not messagebox.askyesno("Delete All", "Clear ALL products?"):
+            return
+
+        for product in self.products:
+            for widget in product["widgets"]:
+                widget.grid_forget()
+                widget.destroy()
+
+        self.products.clear()
+        self.next_row = 1  # Reset table position
+    
+    # Determines color based on how close expiration is
+    def _get_background_color(self, expiration_date):
+        today = datetime.today().date()
+        if expiration_date < today:
+            return "red"          # expired
+        elif expiration_date <= today + timedelta(days=7):
+            return "yellow"       # near expiration
+        return "white"            # safe
+    
+    # Clears input fields after adding a product
+    def _clear_inputs(self):
+        self.name_entry.delete(0, tk.END)
+        self.date_entry.delete(0, tk.END)
+
+# Run the application
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = ProductExpirationTracker(root)
+    root.mainloop()
